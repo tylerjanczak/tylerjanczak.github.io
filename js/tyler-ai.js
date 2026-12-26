@@ -888,9 +888,31 @@
     }
 
     .tyler-ai-footer {
+      position: relative;
       padding: 12px;
       border-top: 1px solid var(--ta-border);
       background: var(--ta-panel);
+    }
+
+    .tyler-ai-footer.left #tyler-ai-form {
+      filter: blur(4px);
+      opacity: 0.55;
+      pointer-events: none;
+      user-select: none;
+    }
+    .tyler-ai-left-banner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ta-text);
+      text-align: center;
+      z-index: 2;
     }
 
     #tyler-ai-form {
@@ -998,7 +1020,7 @@
   widget.id = "tyler-ai-widget";
 
   const avatarContent = CONFIG.profileImage
-    ? `<img src="${escapeHtml(CONFIG.profileImage)}" alt="Tyler Janczak">`
+    ? `<img src="${escapeHtml(CONFIG.profileImage)}" alt="Leila">`
     : "TJ";
 
   widget.innerHTML = `
@@ -1072,7 +1094,7 @@
       aria-label="Ask Leila"
     >
       <img src="${escapeHtml(CONFIG.profileImage)}" alt="" />
-      <span id="tyler-ai-launcher-label">Ask Leila AI</span>
+      <span id="tyler-ai-launcher-label">Ask Leila</span>
       <span
         id="tyler-ai-notification-dot"
         aria-hidden="true"
@@ -1100,8 +1122,9 @@
   let voiceAvailable = true;
   let visitorInteracted = false; // browsers only allow sound after the visitor acts; also saves credits on the greeting
   let voiceOn = false;
-  voiceOn = true; // reads replies aloud by default; the header speaker mutes it and the choice is remembered
-  try { if (localStorage.getItem("tylerAiVoice") === "0") voiceOn = false; } catch (e) {}
+  // Voice is OFF by default: replies are only read aloud when the visitor presses a message's speaker
+  // button, or turns on the header speaker (that choice is remembered).
+  try { if (localStorage.getItem("tylerAiVoice") === "1") voiceOn = true; } catch (e) {}
   let speakQueue = [], queueRunning = false, playDone = null;
   let currentAudio = null, currentBtn = null, currentUrl = null, speakSeq = 0;
 
@@ -1169,9 +1192,30 @@
   // Does nothing on pages that don't have that button.
   let leaveTimer = null, leaveSeq = 0;
   function cancelLeave() { leaveSeq++; if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; } }
+  const AUTO_GO_HOME = false; // true = also press "Back to Home" for the visitor after a goodbye
+  // Blurs the text box and send button and shows "Leila has left the chat" over them.
+  function showLeftState() {
+    chatDisabled = true;
+    input.disabled = true;
+    sendButton.disabled = true;
+    input.value = "";
+    input.placeholder = "Leila has left the chat.";
+    const footer = form.parentElement;
+    footer.classList.add("left");
+    if (!footer.querySelector(".tyler-ai-left-banner")) {
+      const b = document.createElement("div");
+      b.className = "tyler-ai-left-banner";
+      b.setAttribute("role", "status");
+      b.textContent = "Leila has left the chat";
+      footer.appendChild(b);
+    }
+  }
   function scheduleLeave() {
-    if (!document.getElementById("bridges-back-home")) return;
     cancelLeave();
+    // She's leaving: lock the text box right away so nothing more can be sent.
+    showLeftState();
+    addAssistantMessage("Leila has left the chat.", "notice");
+    if (!AUTO_GO_HOME || !document.getElementById("bridges-back-home")) return;
     const mine = leaveSeq, started = Date.now();
     const check = () => {
       if (mine !== leaveSeq) return;
@@ -1283,7 +1327,7 @@
   }
 
   let closingOffered = false;
-  const closingPattern = /^\s*(thanks?|thank you|thx|ty|bye|goodbye|good bye|see you|that'?s (all|it)|that is (all|it)|i'?m (good|all set|done)|all set|no,? thanks?|nope,? thanks?|cheers)\b/i;
+  const closingPattern = /^\s*(?:(?:no|nope|nah|yeah|yes|ok|okay)\b[,.!\s]*)?(thanks?|thank you|thx|ty|bye|goodbye|good bye|see you|that'?s (all|it)|that is (all|it)|i'?m (good|all set|done)|all set|no,? thanks?|nope,? thanks?|cheers)\b/i;
   const resumeRequestPattern =
     /(resume|cv).*(send|email|copy|share|forward|get|see|view)|(send|email|copy|share|forward|get|see|view).*(resume|cv)/i;
   const scheduleCallPattern =
@@ -1387,8 +1431,8 @@
     const personalName = getPersonalName();
     const hello = personalName ? `${getTimeBasedGreeting()} ${personalName}` : getTimeBasedGreeting();
     const greetingText = isSelfIdentifiedRecruiter()
-      ? `${hello}, I'm Leila. 😊 I'd be happy to tell you more about Tyler's experience, walk you through his projects, or send his resume. What would you like to start with?.`
-      : `${hello}, I'm Leila. 😊 I know Tyler pretty well. What would you like to know about him?`;
+      ? `${hello}, I'm Leila. Since you're a recruiter, I can quickly share what makes Tyler a strong fit, send over his resume, or help set up time to talk directly.`
+      : `${hello}, I'm Leila. Ask me about Tyler's background, and I can point you to the right part of the site or send his resume.`;
 
     await showInitialMessage(greetingText, "", 300, 1100);
 
@@ -1564,7 +1608,7 @@
     panel.classList.remove("tyler-ai-open");
     panel.setAttribute("aria-hidden", "true");
     launcher.setAttribute("aria-expanded", "false");
-    launcherLabel.textContent = "Ask Leila AI";
+    launcherLabel.textContent = "Ask Leila";
     launcher.focus();
   }
 
@@ -1811,10 +1855,7 @@
       }
 
       if (data?.disabled) {
-        chatDisabled = true;
-        input.disabled = true;
-        sendButton.disabled = true;
-        input.placeholder = "Leila has left the conversation.";
+        showLeftState();
         return;
       }
 

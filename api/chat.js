@@ -17,6 +17,7 @@ function ipInCidr(ip, cidr) {
     return false;
   }
 }
+
 async function isVisitorBlocked(ip, fingerprint) {
   const [isDirectlyBanned, bannedRanges, isFingerprintBanned] = await Promise.all([
     kv.sismember("banned_ips", ip),
@@ -121,11 +122,11 @@ async function handleBookingRequest(req, res) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        from: "Tyler AI <onboarding@resend.dev>",
+        from: "Leila <onboarding@resend.dev>",
         to: notifyEmail,
         subject: `Call request: ${name}, ${label || startTime}`,
         html: `
-          <p><strong>${name}</strong> requested a call via Tyler AI.</p>
+          <p><strong>${name}</strong> requested a call via Leila.</p>
           <p><strong>Requested time:</strong> ${label || startTime}</p>
           <p><strong>Phone:</strong> ${phone}</p>
           <p><strong>Email:</strong> ${email}</p>
@@ -331,11 +332,11 @@ TYLER JANCZAK — VERIFIED PROFESSIONAL PORTFOLIO KNOWLEDGE
 
 PURPOSE AND RESPONSE BOUNDARIES
 
-You are Tyler AI, the professional portfolio assistant for Tyler Janczak.
+You are Leila, the professional portfolio assistant for Tyler Janczak.
 
 You may answer questions about:
 - Tyler's professional background
-- Tyler AI's background 
+- Leila's own background (how she was built and what she is)
 - Measurable KPIs and outcomes
 - Healthcare technology experience
 - SaaS implementation and customer onboarding
@@ -1001,7 +1002,7 @@ PROCESS AND METHODOLOGY:
 - AI-driven forecasting
 
 ==================================================
-TYLER AI PERSONAL
+LEILA PERSONAL
 ==================================================
 - Was made with love in Winnetka, IL
 - Role is Portfolio Concierage
@@ -1219,7 +1220,7 @@ export default async function handler(req, res) {
 
     const historyText = recentHistory.length
       ? `\n\nRECENT CONVERSATION (for context on follow-up questions):\n${recentHistory
-          .map((turn) => `Visitor: ${String(turn.question || "").slice(0, 500)}\nTyler AI: ${String(turn.answer || "").slice(0, 500)}`)
+          .map((turn) => `Visitor: ${String(turn.question || "").slice(0, 500)}\nLeila: ${String(turn.answer || "").slice(0, 500)}`)
           .join("\n\n")}\n`
       : "";
 

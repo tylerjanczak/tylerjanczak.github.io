@@ -1387,8 +1387,8 @@
     const personalName = getPersonalName();
     const hello = personalName ? `${getTimeBasedGreeting()} ${personalName}` : getTimeBasedGreeting();
     const greetingText = isSelfIdentifiedRecruiter()
-      ? `${hello}, I'm Leila. I'd be happy to tell you more about Tyler's experience, walk you through his projects, or send his resume. What would you like to start with?.`
-      : `${hello}, I'm Leila. I know Tyler pretty well. What would you like to know about him?`;
+      ? `${hello}, I'm Leila. 😊 I'd be happy to tell you more about Tyler's experience, walk you through his projects, or send his resume. What would you like to start with?.`
+      : `${hello}, I'm Leila. 😊 I know Tyler pretty well. What would you like to know about him?`;
 
     await showInitialMessage(greetingText, "", 300, 1100);
 

@@ -515,7 +515,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      min-height: 92px;
+      min-height: 100px;
       padding: 18px 20px;
       border-bottom: 1px solid var(--ta-border);
       background: rgba(255, 254, 250, 0.97);
@@ -525,9 +525,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      flex: 0 0 44px;
-      width: 44px;
-      height: 44px;
+      flex: 0 0 72px;
+      width: 72px;
+      height: 72px;
       overflow: hidden;
       border-radius: 50%;
       background:
@@ -666,9 +666,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      flex: 0 0 28px;
-      width: 28px;
-      height: 28px;
+      flex: 0 0 46px;
+      width: 46px;
+      height: 46px;
       overflow: hidden;
       border-radius: 50%;
       background: #e7dbca;

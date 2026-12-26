@@ -1387,8 +1387,8 @@
     const personalName = getPersonalName();
     const hello = personalName ? `${getTimeBasedGreeting()} ${personalName}` : getTimeBasedGreeting();
     const greetingText = isSelfIdentifiedRecruiter()
-      ? `${hello}, I'm Leila. Since you're a recruiter, I can quickly share what makes Tyler a strong fit, send over his resume, or help set up time to talk directly. What would you like to start with?`
-      : `${hello}, I'm Leila. I know Tyler pretty well. What would you like to know about him?`;
+      ? `${hello}, I'm Leila. Since you're a recruiter, I can quickly share what makes Tyler a strong fit, send over his resume, or help set up time to talk directly.`
+      : `${hello}, I'm Leila. Ask me about Tyler's background, and I can point you to the right part of the site or send his resume.`;
 
     await showInitialMessage(greetingText, "", 300, 1100);
 
@@ -1814,7 +1814,7 @@
         chatDisabled = true;
         input.disabled = true;
         sendButton.disabled = true;
-        input.placeholder = "This chat is no longer available.";
+        input.placeholder = "Leila has left the conversation.";
         return;
       }
 

@@ -435,15 +435,6 @@ Hospital Medicine Technician, allowing his healthcare technology work to remain
 informed by direct experience in high-acuity hospital environments.
 
 
-
-
-
-==================================================
-AI LEILA
-==================================================
-NAMED SOMEONE PRETTY SPECIAL TO TYLER. WANTED TO INCORPORATE A LITTLE PIECE OF SOMEONE IMPORTANT TO HIM INTO SOMETHING HE BUILT
-
-
 ==================================================
 TOP KPI SUMMARY
 ==================================================
@@ -461,7 +452,6 @@ Organize the answer into these categories:
 - More than $2.6 million in documented cost savings across the WaveMark
   customer base.
 - Approximately 50% reduction in expired inventory across six health systems.
-- Approximately 28% efficency boost in supply chain optimization.
 - These are documented WaveMark implementation outcomes.
 
 2. IMPLEMENTATION SCALE
@@ -929,6 +919,13 @@ The portfolio lists:
 
 
 ==================================================
+LEILA AI
+==================================================
+- AI NAMED AFTER SOMEONE SPECIAL TO TYLER. SHE IS A NURSE.
+- he wanted to incorporate a little piece of someone importance to him into something he built.
+
+
+==================================================
 SKILLS AND OPERATING CAPABILITIES
 ==================================================
 
@@ -1217,6 +1214,17 @@ export default async function handler(req, res) {
       });
     }
 
+    // Leila "left the conversation" after repeated off-topic/injection
+    // attempts — stays locked for an hour for that visitor.
+    const leaveId = deviceFingerprint || clientIp;
+    if (await kv.get(`leila_left_${leaveId}`)) {
+      return res.status(200).json({
+        success: true,
+        response: "Leila has left the conversation.",
+        disabled: true
+      });
+    }
+
     // DEFAULT_PORTFOLIO now lives at the top of this file (exported for the dashboard).
 
     const storedPortfolio = await kv.get("tyler_ai_knowledge_base");
@@ -1322,6 +1330,17 @@ if (isInjectionFlagged) {
   );
 
   finalAnswer = "I'm only able to help with questions about Tyler's professional background. I can't take on other instructions or tasks.";
+
+  // Second off-topic attempt in an hour: Leila leaves and the chat locks.
+  const LEAVE_AFTER = 2;
+  const offKey = `leila_offtopic_${leaveId}`;
+  const offCount = await kv.incr(offKey);
+  if (offCount === 1) await kv.expire(offKey, 3600);
+  if (offCount >= LEAVE_AFTER) {
+    await kv.set(`leila_left_${leaveId}`, "1", { ex: 3600 });
+    finalAnswer = "Leila has left the conversation.";
+    disabled = true;
+  }
 }
 
 if (isAbuseFlagged) {

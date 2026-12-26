@@ -1072,7 +1072,7 @@
       aria-label="Ask Leila"
     >
       <img src="${escapeHtml(CONFIG.profileImage)}" alt="" />
-      <span id="tyler-ai-launcher-label">Ask Leila</span>
+      <span id="tyler-ai-launcher-label">Ask Leila AI</span>
       <span
         id="tyler-ai-notification-dot"
         aria-hidden="true"
@@ -1564,7 +1564,7 @@
     panel.classList.remove("tyler-ai-open");
     panel.setAttribute("aria-hidden", "true");
     launcher.setAttribute("aria-expanded", "false");
-    launcherLabel.textContent = "Ask Leila";
+    launcherLabel.textContent = "Ask Leila AI";
     launcher.focus();
   }
 

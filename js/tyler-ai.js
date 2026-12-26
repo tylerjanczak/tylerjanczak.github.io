@@ -2,7 +2,7 @@
   "use strict";
 
   /*
-   * Tyler AI — Portfolio Chat Widget
+   * Leila — Portfolio Chat Widget
    * Frontend website: GitHub Pages / Vercel static hosting
    * Backend API: Vercel serverless function
    */
@@ -13,7 +13,7 @@
     ttsUrl: "https://tylerjanczak-github-io.vercel.app/api/tts",
     resumeUrl: "https://tylerjanczak-github-io.vercel.app/resume.pdf",
     resumeApiUrl: "https://tylerjanczak-github-io.vercel.app/api/send-resume",
-    assistantName: "Tyler AI",
+    assistantName: "Leila",
     profileImage: "tyler-ai-avatar.jpg",
     requestTimeoutMs: 45000
   };
@@ -89,7 +89,7 @@
       return;
     }
   } catch (err) {
-    console.error("Tyler AI status check failed, showing site normally by default:", err);
+    console.error("Leila status check failed, showing site normally by default:", err);
   }
 
   function showFullPageOverlay(title, message) {
@@ -1035,7 +1035,7 @@
         <button
           id="tyler-ai-close"
           type="button"
-          aria-label="Close Tyler AI"
+          aria-label="Close Leila"
         >
           &times;
         </button>
@@ -1054,7 +1054,7 @@
             rows="1"
             maxlength="1500"
             placeholder="Ask about Tyler's experience..."
-            aria-label="Ask Tyler AI a question"
+            aria-label="Ask Leila a question"
           ></textarea>
 
           <button id="tyler-ai-send" type="submit">
@@ -1069,10 +1069,10 @@
       type="button"
       aria-expanded="false"
       aria-controls="tyler-ai-panel"
-      aria-label="Ask Tyler AI"
+      aria-label="Ask Leila"
     >
       <img src="${escapeHtml(CONFIG.profileImage)}" alt="" />
-      <span id="tyler-ai-launcher-label">Ask Tyler AI</span>
+      <span id="tyler-ai-launcher-label">Ask Leila</span>
       <span
         id="tyler-ai-notification-dot"
         aria-hidden="true"
@@ -1387,8 +1387,8 @@
     const personalName = getPersonalName();
     const hello = personalName ? `${getTimeBasedGreeting()} ${personalName}` : getTimeBasedGreeting();
     const greetingText = isSelfIdentifiedRecruiter()
-      ? `${hello}, I'm Tyler AI. Since you're a recruiter, I can quickly share what makes Tyler a strong fit, send over his resume, or help set up time to talk directly.`
-      : `${hello}, I'm Tyler AI. Ask me about Tyler's background, and I can point you to the right part of the site or send his resume.`;
+      ? `${hello}, I'm Leila. Since you're a recruiter, I can quickly share what makes Tyler a strong fit, send over his resume, or help set up time to talk directly.`
+      : `${hello}, I'm Leila. Ask me about Tyler's background, and I can point you to the right part of the site or send his resume.`;
 
     await showInitialMessage(greetingText, "", 300, 1100);
 
@@ -1550,7 +1550,7 @@
     panel.classList.add("tyler-ai-open");
     panel.setAttribute("aria-hidden", "false");
     launcher.setAttribute("aria-expanded", "true");
-    launcherLabel.textContent = "Close Tyler AI";
+    launcherLabel.textContent = "Close Leila";
     notificationDot.classList.remove("tyler-ai-dot-visible");
     refreshA11yBadge();
 
@@ -1564,7 +1564,7 @@
     panel.classList.remove("tyler-ai-open");
     panel.setAttribute("aria-hidden", "true");
     launcher.setAttribute("aria-expanded", "false");
-    launcherLabel.textContent = "Ask Tyler AI";
+    launcherLabel.textContent = "Ask Leila";
     launcher.focus();
   }
 
@@ -1778,10 +1778,10 @@
         data?.output;
 
       if (!answer || typeof answer !== "string") {
-        console.error("Unexpected Tyler AI response:", data);
+        console.error("Unexpected Leila response:", data);
 
         throw new Error(
-          "Tyler AI returned an unexpected response format."
+          "Leila returned an unexpected response format."
         );
       }
 
@@ -1826,7 +1826,7 @@
     } catch (error) {
       typingElement.remove();
 
-      console.error("Tyler AI request failed:", error);
+      console.error("Leila request failed:", error);
 
       if (error.name === "AbortError") {
         addAssistantMessage(
@@ -1835,7 +1835,7 @@
         );
       } else {
         addAssistantMessage(
-          "Tyler AI is temporarily unavailable. Please try again in a moment.",
+          "Leila is temporarily unavailable. Please try again in a moment.",
           "error"
         );
       }
@@ -2221,7 +2221,7 @@
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Tyler Janczak Portfolio//Tyler AI Scheduling//EN",
+      "PRODID:-//Tyler Janczak Portfolio//Leila Scheduling//EN",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "BEGIN:VEVENT",
@@ -2415,7 +2415,7 @@
 
     const typing = document.createElement("div");
     typing.className = "tyler-ai-message tyler-ai-typing";
-    typing.setAttribute("aria-label", "Tyler AI is responding");
+    typing.setAttribute("aria-label", "Leila is responding");
 
     typing.innerHTML = `
       <span class="tyler-ai-typing-dot"></span>

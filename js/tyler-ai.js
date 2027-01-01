@@ -1057,7 +1057,7 @@
         <button
           id="tyler-ai-close"
           type="button"
-          aria-label="Close Leila"
+          aria-label="Close Leila AI"
         >
           &times;
         </button>
@@ -1076,7 +1076,7 @@
             rows="1"
             maxlength="1500"
             placeholder="Ask about Tyler's experience..."
-            aria-label="Ask Leila a question"
+            aria-label="Ask Leila AI a question"
           ></textarea>
 
           <button id="tyler-ai-send" type="submit">
@@ -1091,10 +1091,10 @@
       type="button"
       aria-expanded="false"
       aria-controls="tyler-ai-panel"
-      aria-label="Ask Leila"
+      aria-label="Ask Leila AI"
     >
       <img src="${escapeHtml(CONFIG.profileImage)}" alt="" />
-      <span id="tyler-ai-launcher-label">Ask Leila</span>
+      <span id="tyler-ai-launcher-label">Ask Leila AI</span>
       <span
         id="tyler-ai-notification-dot"
         aria-hidden="true"
@@ -1353,7 +1353,10 @@
   ------------------------------------------------------------------ */
 
   function formatMessageHtml(text) {
-    const escaped = escapeHtml(text);
+    const escaped = escapeHtml(text).replace(
+      /(^|\n)(Overview|Challenge|Role|Approach|Tools|Outcomes|Leadership):/g,
+      '$1<strong class="ta-lab">$2:</strong>'
+    );
 
     return escaped.replace(
       /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
@@ -1432,7 +1435,9 @@
     const hello = personalName ? `${getTimeBasedGreeting()} ${personalName}` : getTimeBasedGreeting();
     const greetingText = isSelfIdentifiedRecruiter()
       ? `${hello}, I'm Leila. Since you're a recruiter, I can quickly share what makes Tyler a strong fit, send over his resume, or help set up time to talk directly.`
-      : `${hello}, I'm Leila. Ask me about Tyler's background, and I can point you to the right part of the site or send his resume.`;
+      : personalName
+        ? `${hello}, I'm Leila, Tyler's AI assistant. Ask me about his experience, accomplishments, and professional background, and I can point you to the right part of the site or send his resume.`
+        : "Hey 😄 I'm Leila, Tyler's AI assistant! I'm here to answer any questions about his experience, accomplishments, and professional background. How can I help?";
 
     await showInitialMessage(greetingText, "", 300, 1100);
 
@@ -1594,7 +1599,7 @@
     panel.classList.add("tyler-ai-open");
     panel.setAttribute("aria-hidden", "false");
     launcher.setAttribute("aria-expanded", "true");
-    launcherLabel.textContent = "Close Leila";
+    launcherLabel.textContent = "Close Leila AI";
     notificationDot.classList.remove("tyler-ai-dot-visible");
     refreshA11yBadge();
 
@@ -1605,10 +1610,11 @@
 
   function closeChat() {
     stopSpeaking();
-    panel.classList.remove("tyler-ai-open");
+    panel.classList.remove("tyler-ai-open", "ta-slide");
+    widget.classList.remove("ta-slide-on");
     panel.setAttribute("aria-hidden", "true");
     launcher.setAttribute("aria-expanded", "false");
-    launcherLabel.textContent = "Ask Leila";
+    launcherLabel.textContent = "Ask Leila AI";
     launcher.focus();
   }
 
@@ -1640,13 +1646,19 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const question = input.value.trim();
+    const forced = pendingSend;
+    pendingSend = null;
+    const question = forced ? forced.question : input.value.trim();
 
     if (!question || requestInProgress) {
       return;
     }
 
-    if (question.length > 1500) {
+    const isJD = !forced && (awaitingJD || looksLikeJD(question));
+    awaitingJD = false;
+    const skipIntents = !!forced || isJD;
+
+    if (question.length > (isJD ? 8000 : 1500)) {
       addAssistantMessage(
         "Please shorten your question to fewer than 1,500 characters.",
         "error"
@@ -1656,7 +1668,11 @@
 
     conversationStarted = true;
     removeSuggestionChips();
-    addUserMessage(question);
+    if (!forced || !forced.silent) {
+      addUserMessage(isJD ? `Job description: ${question.slice(0, 140).trim()}…` : question);
+    }
+    removeProjectChips();
+    closeCtxMenu();
 
     input.value = "";
     input.style.height = "auto";
@@ -1733,7 +1749,7 @@
 
     // If the question is asking for the resume, start the email-collection
     // flow instead of sending this to the AI model.
-    if (resumeRequestPattern.test(question)) {
+    if (!skipIntents && resumeRequestPattern.test(question)) {
       addAssistantMessage(
         "Happy to send that over. What email address should I send Tyler's resume to?"
       );
@@ -1743,14 +1759,14 @@
 
     // If the question is about scheduling a call, show real availability
     // first. Contact details are only collected once a time is picked.
-    if (scheduleCallPattern.test(question)) {
+    if (!skipIntents && scheduleCallPattern.test(question)) {
       await handleScheduleRequest();
       return;
     }
 
     // If the visitor wants a guided walkthrough, start the step-by-step
     // tour instead of answering as a single normal question.
-    if (guidedTourPattern.test(question)) {
+    if (!skipIntents && guidedTourPattern.test(question)) {
       await startGuidedTour();
       return;
     }
@@ -1759,7 +1775,11 @@
     sendButton.disabled = true;
     input.disabled = true;
 
-    const typingElement = addSearchingIndicator(question);
+    const sendMode = isJD ? "jd" : (forced && forced.mode) || (activeProjects.length ? "followup" : null);
+    const typingElement = addSearchingIndicator(
+      forced && forced.label ? forced.label : isJD ? "job description" : question,
+      sendMode && sendMode !== "jd" && forced && forced.label ? "review" : isJD ? "match" : ""
+    );
 
     try {
       const controller = new AbortController();
@@ -1781,7 +1801,9 @@
           sessionId: conversationSessionId,
           personalCode: getPersonalCode(),
           fingerprint: deviceFingerprint,
-          history: conversationHistory
+          history: conversationHistory,
+          ...projectRequestFields(sendMode, isJD ? question : ""),
+          ...(isJD ? { question: "Match this job description to Tyler's most relevant projects." } : {})
         }),
         signal: controller.signal
       });
@@ -1832,7 +1854,7 @@
       typingElement.remove();
 
       const parsedReply = parseAssistantResponse(answer);
-      const navigateUrl = parsedReply.navigateUrl;
+      const navigateUrl = sendMode ? null : parsedReply.navigateUrl;
       let displayText = parsedReply.displayText;
       // Wrapping up: the visitor says goodbye or thanks, or the chat has run a while.
       // One short closing line is added to the reply (so it is spoken in the same breath), once per visit.
@@ -1840,7 +1862,13 @@
         closingOffered = true;
         displayText += "\n\nThanks for stopping by. If it would help, I can email you Tyler's resume or set up a call with him. Just say the word.";
       }
-      addAssistantMessage(displayText, data?.disabled ? "error" : "");
+      let replyRow = null;
+      if (sendMode === "compare" && !data?.disabled && tryRenderCompare(displayText)) {
+        /* drawn as a comparison table */
+      } else {
+        replyRow = addAssistantMessage(displayText, data?.disabled ? "error" : "");
+        if (sendMode && !data?.disabled) revealProgressively(replyRow, displayText);
+      }
 
       // A short goodbye or thanks (not a question or request): head home once the reply has been heard.
       if (!data?.disabled && closingPattern.test(question) && question.trim().split(/\s+/).length <= 6 && !/[?]|resume|cv|call|meeting|schedule|book/i.test(question)) {
@@ -1857,6 +1885,11 @@
       if (data?.disabled) {
         showLeftState();
         return;
+      }
+
+      if (sendMode && activeProjects.length) {
+        afterProjectReply(sendMode);
+        if (replyRow) replyRow.scrollIntoView({ block: "start" });
       }
 
       if (navigateUrl) {
@@ -2472,7 +2505,7 @@
     return row;
   }
 
-  function addSearchingIndicator(questionText) {
+  function addSearchingIndicator(questionText, kind = "") {
     const row = document.createElement("div");
     row.className = "tyler-ai-row assistant";
 
@@ -2495,9 +2528,13 @@
         ? `${trimmedQuestion.slice(0, MAX_TITLE_LENGTH).trim()}…`
         : trimmedQuestion;
 
-    const titleText = displayQuestion
-      ? `Searching "${displayQuestion}"...`
-      : "Searching Portfolio...";
+    const titleText = kind === "review"
+      ? `Leila is reviewing "${displayQuestion}"...`
+      : kind === "match"
+        ? "Leila is matching the role to Tyler's work..."
+        : displayQuestion
+          ? `Searching "${displayQuestion}"...`
+          : "Searching Portfolio...";
 
     const bubble = document.createElement("div");
     bubble.className = "tyler-ai-message tyler-ai-searching";
@@ -2508,9 +2545,11 @@
         <span class="tyler-ai-searching-title-text">${escapeHtml(titleText)}</span>
       </div>
       <ul class="tyler-ai-searching-list">
-        <li><span class="tyler-ai-check-icon"></span>Experience</li>
+        ${kind ? `<li><span class="tyler-ai-check-icon"></span>Project details</li>
+        <li><span class="tyler-ai-check-icon"></span>Role &amp; approach</li>
+        <li><span class="tyler-ai-check-icon"></span>Measurable outcomes</li>` : `<li><span class="tyler-ai-check-icon"></span>Experience</li>
         <li><span class="tyler-ai-check-icon"></span>Skills &amp; Certifications</li>
-        <li><span class="tyler-ai-check-icon"></span>Measurable Outcomes</li>
+        <li><span class="tyler-ai-check-icon"></span>Measurable Outcomes</li>`}
       </ul>
     `;
 
@@ -2553,10 +2592,461 @@
       .replaceAll("'", "&#039;");
   }
 
+  /* ------------------------------------------------------------------
+     Summarize with Leila: project buttons, context bar, follow-ups
+     Projects are discovered from the page itself, so anything new that
+     is marked up the same way gets a button with no extra setup:
+       - <details class="tl-node"> experience entries
+       - a.case-study-link links (one project per case study)
+       - any element with data-project-id (optional data-project-title,
+         data-project-*, and a [data-summarize-slot] for the button)
+  ------------------------------------------------------------------ */
+  const MAX_ACTIVE_PROJECTS = 4;
+  const projectRegistry = new Map(); // id -> { id, title, read() }
+  let activeProjects = [];           // ids in focus, most recent last
+  let pendingSend = null;            // set by Summarize/chips, read by the submit handler
+  let awaitingJD = false;
+  let projectQueryCount = 0;
+
+  const sumStyle = document.createElement("style");
+  sumStyle.id = "ta-sum-style";
+  sumStyle.textContent = `
+    .ta-sum-row { display: flex; margin: 10px 0 0; }
+    .ta-sum-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      margin: 8px 0 0; padding: 5px 11px;
+      border: 1px solid var(--rule, #D9D2C4); border-radius: 999px;
+      background: transparent; color: var(--accent, #7b1f2a);
+      font: 500 12.5px/1.2 inherit; font-family: inherit; letter-spacing: .01em;
+      cursor: pointer;
+      transition: background-color .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+    }
+    .ta-sum-row .ta-sum-btn { margin-top: 0; }
+    .ta-sum-btn .ta-spark { display: inline-block; font-size: 11px; transition: transform .35s ease; }
+    .ta-sum-btn:hover { background: rgba(123,31,42,.07); border-color: var(--accent, #7b1f2a); transform: translateY(-1px); box-shadow: 0 3px 10px rgba(30,22,20,.08); }
+    .ta-sum-btn:hover .ta-spark { transform: rotate(72deg) scale(1.15); }
+    .ta-sum-btn:active { transform: translateY(0); }
+    .ta-sum-btn:focus-visible { outline: 3px solid rgba(123,31,42,.3); outline-offset: 2px; }
+    .ta-link-pair { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; }
+    .ta-link-pair .case-study-link { margin-top: 0 !important; }
+    .ta-link-pair .ta-sum-btn { margin-top: 0; padding: 3px 9px; font-size: 11.5px; }
+
+    #tyler-ai-panel.ta-slide {
+      position: fixed; top: 0; right: 0; bottom: 0; left: auto;
+      width: min(440px, 100vw); height: 100vh; height: 100dvh;
+      border-radius: 18px 0 0 18px; border-right: 0;
+      animation: taSlideIn 280ms cubic-bezier(.2,.8,.2,1);
+    }
+    #tyler-ai-widget.ta-slide-on #tyler-ai-launcher,
+    #tyler-ai-widget.ta-slide-on #tyler-ai-nudge { display: none; }
+    @keyframes taSlideIn { from { transform: translateX(100%); opacity: .4; } to { transform: none; opacity: 1; } }
+    @media (max-width: 520px) { #tyler-ai-panel.ta-slide { width: 100vw; border-radius: 0; } }
+
+    #ta-ctx { display: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 14px; border-bottom: 1px solid var(--ta-border); background: rgba(123,31,42,.04); position: relative; }
+    #ta-ctx.on { display: flex; }
+    .ta-ctx-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ta-muted); margin-right: 2px; }
+    .ta-ctx-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 4px 3px 10px; border: 1px solid rgba(123,31,42,.3); border-radius: 999px; background: #fffefa; font-size: 12px; color: var(--ta-text); }
+    .ta-ctx-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+    .ta-ctx-chip button, .ta-ctx-add { border: 0; background: transparent; color: var(--ta-muted); cursor: pointer; font: inherit; }
+    .ta-ctx-chip button { width: 20px; height: 20px; border-radius: 50%; line-height: 1; font-size: 14px; }
+    .ta-ctx-chip button:hover { background: rgba(0,0,0,.07); color: var(--ta-text); }
+    .ta-ctx-add { padding: 3px 9px; border: 1px dashed rgba(40,35,30,.35); border-radius: 999px; font-size: 12px; color: var(--ta-red); }
+    .ta-ctx-add:hover { background: rgba(123,31,42,.07); }
+    .ta-ctx-menu { position: absolute; left: 14px; right: 14px; top: 100%; z-index: 5; max-height: 220px; overflow: auto; padding: 6px; border: 1px solid var(--ta-border); border-radius: 10px; background: #fffefa; box-shadow: 0 14px 34px rgba(30,22,20,.18); }
+    .ta-ctx-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; font: inherit; font-size: 13px; color: var(--ta-text); cursor: pointer; }
+    .ta-ctx-menu button:hover, .ta-ctx-menu button:focus-visible { background: rgba(123,31,42,.08); outline: none; }
+
+    .ta-project-card { align-self: stretch; margin: 4px 0; padding: 10px 12px; border: 1px solid rgba(123,31,42,.28); border-left: 3px solid var(--ta-red); border-radius: 8px; background: rgba(123,31,42,.04); animation: tylerAiOpen 200ms ease-out; }
+    .ta-project-card small { display: block; margin-bottom: 2px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ta-muted); }
+    .ta-project-card strong { display: block; font-family: Georgia, "Times New Roman", serif; font-size: 15px; font-weight: 600; line-height: 1.25; }
+    .ta-project-card span { display: block; margin-top: 2px; font-size: 12px; color: var(--ta-muted); }
+
+    .ta-cmp { align-self: stretch; margin: 4px 0; overflow-x: auto; border: 1px solid var(--ta-border); border-radius: 8px; background: #fffefa; }
+    .ta-cmp table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.4; }
+    .ta-cmp th, .ta-cmp td { padding: 8px 10px; border-bottom: 1px solid var(--ta-border); vertical-align: top; text-align: left; }
+    .ta-cmp th { background: rgba(123,31,42,.06); font-weight: 600; }
+    .ta-cmp td:first-child { width: 22%; font-weight: 600; color: var(--ta-muted); }
+    .ta-cmp tr:last-child td { border-bottom: 0; }
+    .tyler-ai-message strong.ta-lab { color: var(--ta-red); font-weight: 600; }
+    @media (prefers-reduced-motion: reduce) {
+      .ta-sum-btn, .ta-sum-btn .ta-spark { transition: none; }
+      #tyler-ai-panel.ta-slide, .ta-project-card { animation: none; }
+    }
+  `;
+  document.head.appendChild(sumStyle);
+
+  const sClean = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
+  const sText = (el, n) => sClean(el ? el.textContent : "", n).replace(/✦?\s*Summarize with Leila/g, "").trim();
+
+  function linkTitle(a) {
+    return sClean(a.textContent.replace(/→/g, "").replace(/^\s*Jump to\s+/i, ""), 120);
+  }
+
+  function nodeFacts(node) {
+    const body = node.querySelector(".role-body");
+    return {
+      role: sText(node.querySelector(".role-title"), 120),
+      company: sText(node.querySelector(".tl-company"), 120),
+      dates: sText(node.querySelector(".tl-dates"), 60),
+      metrics: [...node.querySelectorAll(".tl-metric")].map((m) => sText(m, 90)).join("; "),
+      body: sText(body || node.querySelector(".tl-panel"), 3000),
+      caseStudies: [...node.querySelectorAll("a.case-study-link")]
+        .filter((a) => !/recommendation/i.test(a.textContent + a.getAttribute("href")))
+        .map(linkTitle).join("; ")
+    };
+  }
+
+  function addProject(id, title, read) {
+    projectRegistry.set(id, { id, title, read });
+  }
+
+  function makeSumButton(id, title) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ta-sum-btn";
+    b.setAttribute("aria-label", `Summarize ${title} with Leila`);
+    b.innerHTML = '<span class="ta-spark" aria-hidden="true">✦</span><span>Summarize with Leila</span>';
+    b.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      summarizeProject(id);
+    });
+    return b;
+  }
+
+  function scanProjects() {
+    // 1) Explicit markup: any element with data-project-id.
+    document.querySelectorAll("[data-project-id]:not([data-ta-sum])").forEach((el) => {
+      el.setAttribute("data-ta-sum", "1");
+      const id = "p:" + el.getAttribute("data-project-id");
+      const heading = el.querySelector("h1, h2, h3, h4");
+      const title = sClean(el.getAttribute("data-project-title") || sText(heading, 120) || id, 120);
+      addProject(id, title, () => {
+        const meta = {};
+        Object.keys(el.dataset).forEach((k) => {
+          if (/^project/.test(k) && k !== "projectId" && k !== "projectTitle") {
+            meta[k.replace(/^project/, "").toLowerCase()] = sClean(el.dataset[k], 200);
+          }
+        });
+        return { meta, text: sText(el, 3500), scope: "project" };
+      });
+      const btn = makeSumButton(id, title);
+      const slot = el.querySelector("[data-summarize-slot]");
+      if (slot) { slot.appendChild(btn); return; }
+      const row = document.createElement("div");
+      row.className = "ta-sum-row";
+      row.appendChild(btn);
+      if (heading) heading.insertAdjacentElement("afterend", row); else el.appendChild(row);
+    });
+
+    // 2) Experience timeline entries and the case studies they link to.
+    document.querySelectorAll("details.tl-node:not([data-ta-sum])").forEach((node) => {
+      node.setAttribute("data-ta-sum", "1");
+      const key = node.id || "node" + projectRegistry.size;
+      const roleId = "role:" + key;
+      const facts0 = nodeFacts(node);
+      const roleTitle = `${facts0.role}${facts0.company ? ", " + facts0.company.split("·")[0].trim() : ""}`;
+      addProject(roleId, roleTitle, () => {
+        const f = nodeFacts(node);
+        return {
+          meta: { type: "role", dates: f.dates, company: f.company, metrics: f.metrics, caseStudies: f.caseStudies },
+          text: f.body,
+          scope: "project"
+        };
+      });
+      const panel2 = node.querySelector(".tl-panel");
+      let links = node.querySelector(".tl-links");
+      if (!links && panel2) { links = document.createElement("div"); links.className = "tl-links"; panel2.appendChild(links); }
+      if (links) links.insertBefore(makeSumButton(roleId, roleTitle), links.firstChild);
+
+      node.querySelectorAll("a.case-study-link").forEach((a) => {
+        if (/recommendation/i.test(a.textContent + (a.getAttribute("href") || ""))) return;
+        const href = (a.getAttribute("href") || "").split("#")[0];
+        const csId = "cs:" + href;
+        let title = linkTitle(a);
+        if (/^full case study$/i.test(title)) title = `${facts0.role} case study`;
+        if (!projectRegistry.has(csId)) {
+          addProject(csId, title, () => {
+            const f = nodeFacts(node);
+            return {
+              meta: { type: "case study", page: href, role: f.role, company: f.company, dates: f.dates },
+              text: f.body,
+              scope: "linked"
+            };
+          });
+        }
+        const btn = makeSumButton(csId, title);
+        const pair = document.createElement("span");
+        pair.className = "ta-link-pair";
+        a.parentNode.insertBefore(pair, a);
+        pair.appendChild(a);
+        pair.appendChild(btn);
+      });
+    });
+  }
+
+  function projectPayload(id) {
+    const p = projectRegistry.get(id);
+    if (!p) return null;
+    const d = p.read();
+    return { id: p.id, title: p.title, scope: d.scope, meta: d.meta, text: d.text };
+  }
+
+  // ---- Context bar (projects in focus) ----
+  const ctx = document.createElement("div");
+  ctx.id = "ta-ctx";
+  messages.parentNode.insertBefore(ctx, messages);
+  let ctxMenu = null;
+
+  function closeCtxMenu() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
+
+  function renderCtx() {
+    closeCtxMenu();
+    ctx.innerHTML = "";
+    ctx.classList.toggle("on", activeProjects.length > 0);
+    if (!activeProjects.length) return;
+    const label = document.createElement("span");
+    label.className = "ta-ctx-label";
+    label.textContent = "Discussing";
+    ctx.appendChild(label);
+    activeProjects.forEach((id) => {
+      const p = projectRegistry.get(id);
+      if (!p) return;
+      const chip = document.createElement("span");
+      chip.className = "ta-ctx-chip";
+      const t = document.createElement("span");
+      t.textContent = p.title;
+      t.title = p.title;
+      const x = document.createElement("button");
+      x.type = "button";
+      x.setAttribute("aria-label", `Stop discussing ${p.title}`);
+      x.textContent = "×";
+      x.addEventListener("click", () => { activeProjects = activeProjects.filter((a) => a !== id); renderCtx(); });
+      chip.appendChild(t);
+      chip.appendChild(x);
+      ctx.appendChild(chip);
+    });
+    if (activeProjects.length < MAX_ACTIVE_PROJECTS) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "ta-ctx-add";
+      add.setAttribute("aria-haspopup", "menu");
+      add.textContent = "+ Add project";
+      add.addEventListener("click", () => {
+        if (ctxMenu) { closeCtxMenu(); return; }
+        ctxMenu = document.createElement("div");
+        ctxMenu.className = "ta-ctx-menu";
+        ctxMenu.setAttribute("role", "menu");
+        [...projectRegistry.values()].filter((p) => !activeProjects.includes(p.id)).forEach((p) => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.setAttribute("role", "menuitem");
+          item.textContent = p.title;
+          item.addEventListener("click", () => { addActive(p.id); renderCtx(); showProjectChips(); });
+          ctxMenu.appendChild(item);
+        });
+        if (!ctxMenu.children.length) { ctxMenu.textContent = "No other projects on this page."; ctxMenu.style.padding = "10px"; ctxMenu.style.fontSize = "13px"; }
+        ctx.appendChild(ctxMenu);
+        const first = ctxMenu.querySelector("button");
+        if (first) first.focus();
+      });
+      ctx.appendChild(add);
+    }
+  }
+  ctx.addEventListener("keydown", (e) => { if (e.key === "Escape" && ctxMenu) { e.stopPropagation(); closeCtxMenu(); } });
+
+  function addActive(id) {
+    activeProjects = activeProjects.filter((a) => a !== id);
+    activeProjects.push(id);
+    if (activeProjects.length > MAX_ACTIVE_PROJECTS) activeProjects.shift();
+  }
+
+  // ---- Opening the assistant as a slide-out panel ----
+  function openSlideOut() {
+    widget.classList.add("ta-slide-on");
+    panel.classList.add("ta-slide");
+    if (!panel.classList.contains("tyler-ai-open")) openChat();
+  }
+
+  function addProjectCard(p, d) {
+    const card = document.createElement("div");
+    card.className = "ta-project-card";
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", "Project selected");
+    const bits = [d.meta && d.meta.company, d.meta && d.meta.dates].filter(Boolean).join(" · ");
+    card.innerHTML = `<small>✦ Project selected</small><strong>${escapeHtml(p.title)}</strong>${bits ? `<span>${escapeHtml(bits)}</span>` : ""}`;
+    messages.appendChild(card);
+    scrollToBottom();
+  }
+
+  function summarizeProject(id) {
+    const p = projectRegistry.get(id);
+    if (!p) return;
+    openSlideOut();
+    if (requestInProgress) return; // one answer at a time; the button can be pressed again
+    if (chatDisabled) return;
+    conversationStarted = true;
+    removeSuggestionChips();
+    removeProjectChips();
+    const d = p.read();
+    addProjectCard(p, d);
+    addActive(id);
+    renderCtx();
+    sendAbout("Summarize this project.", { mode: "summary", silent: true, label: p.title });
+  }
+
+  function sendAbout(question, opts) {
+    if (requestInProgress || chatDisabled) return;
+    pendingSend = Object.assign({ question }, opts || {});
+    form.requestSubmit();
+  }
+
+  // ---- Follow-up chips, chosen from what the project text actually supports ----
+  function removeProjectChips() {
+    const old = document.getElementById("ta-project-chips");
+    if (old) old.remove();
+  }
+
+  function followUpsFor(ids) {
+    const blob = ids.map((id) => { const d = projectRegistry.get(id).read(); return `${d.text} ${JSON.stringify(d.meta)}`; }).join(" ");
+    const qs = ["What was Tyler's role?", "What challenges did he overcome?"];
+    if (/\d/.test(blob)) qs.push("How was success measured?");
+    if (/saas|api|sso|rfid|azure|platform|ai\b|automation|kanban|forecast|integration/i.test(blob)) qs.push("What technologies did he use?");
+    qs.push("What was the business impact?");
+    if (/stakeholder|executive|cross-functional|leadership|director|team|health systems/i.test(blob)) qs.push("How did he manage stakeholders?");
+    if (/adoption|onboard|training|go-live|users?/i.test(blob)) qs.push("How did he drive user adoption?");
+    // Fewer chips keeps the summary itself in view; the rest are one question away.
+    const pick = [qs[0], qs[1], qs[2]];
+    if (/stakeholder|executive|cross-functional|leadership/i.test(blob)) pick[1] = "How did he manage stakeholders?";
+    return pick;
+  }
+
+  function showProjectChips() {
+    removeProjectChips();
+    if (!activeProjects.length || chatDisabled) return;
+    const wrap = document.createElement("div");
+    wrap.className = "tyler-ai-suggestions";
+    wrap.id = "ta-project-chips";
+    const chips = [];
+    followUpsFor(activeProjects).forEach((q) => chips.push({ text: q, run: () => askChip(q, "followup") }));
+    chips.push({ text: "30-second overview", run: () => askChip("Give me a 30-second overview of this project.", "overview30") });
+    chips.push({ text: "Executive summary", run: () => askChip("Give me an executive-level summary of this project.", "executive") });
+    if (activeProjects.length > 1) {
+      chips.push({ text: "Compare side by side", run: () => askChip("Compare these projects side by side.", "compare") });
+      chips.push({ text: "One consolidated summary", run: () => askChip("Give me one consolidated summary of these projects.", "consolidated") });
+    } else if (projectRegistry.size > 1) {
+      chips.push({ text: "Compare with another project", run: () => { const add = ctx.querySelector(".ta-ctx-add"); if (add) add.click(); } });
+    }
+    chips.push({ text: "Match a job description", run: () => startJD() });
+    chips.push({ text: "Recommend projects for a skill", run: () => {
+      input.value = "Which projects best show Tyler's experience with ";
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    } });
+    chips.forEach((c) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tyler-ai-suggestion-chip";
+      b.textContent = c.text;
+      b.addEventListener("click", c.run);
+      wrap.appendChild(b);
+    });
+    messages.appendChild(wrap);
+    scrollToBottom();
+  }
+
+  function askChip(question, mode) {
+    removeProjectChips();
+    const last = activeProjects.length ? projectRegistry.get(activeProjects[activeProjects.length - 1]) : null;
+    const label = activeProjects.length > 1 ? "these projects" : last ? last.title : "";
+    sendAbout(question, { mode, label: (mode === "followup" ? "" : label) });
+  }
+
+  function startJD() {
+    removeProjectChips();
+    addAssistantMessage("Paste the job description below and I'll point to Tyler's most relevant projects, qualifications, and experience for it. I treat it as reference material only.");
+    awaitingJD = true;
+    input.focus();
+  }
+
+  function looksLikeJD(text) {
+    return text.length > 600 && /(responsibilities|qualifications|requirements|what you['’]ll do|about the role|preferred|years of experience)/i.test(text);
+  }
+
+  // Fields added to every chat request while projects are in focus.
+  function projectRequestFields(mode, jobDescription) {
+    const fields = {};
+    const ids = activeProjects.filter((id) => projectRegistry.has(id));
+    if (ids.length) fields.projects = ids.map(projectPayload).filter(Boolean);
+    if (mode) fields.mode = mode;
+    if (jobDescription) fields.jobDescription = jobDescription.slice(0, 8000);
+    if (projectRegistry.size) fields.catalog = [...projectRegistry.values()].slice(0, 16).map((p) => p.title);
+    fields.visitorType = isSelfIdentifiedRecruiter() ? "recruiter" : "unknown";
+    return fields;
+  }
+
+  // Compare replies come back as "ROW: Aspect || A || B" lines and are drawn as a table.
+  function tryRenderCompare(text) {
+    const rows = text.split("\n").map((l) => l.trim()).filter((l) => /^ROW:/i.test(l)).map((l) => l.replace(/^ROW:\s*/i, "").split("||").map((c) => c.trim()));
+    if (rows.length < 2 || rows[0].length < 3) return false;
+    const intro = text.split("\n").filter((l) => l.trim() && !/^ROW:/i.test(l.trim())).join("\n").trim();
+    if (intro) addAssistantMessage(intro);
+    const box = document.createElement("div");
+    box.className = "ta-cmp";
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", "Project comparison");
+    const table = document.createElement("table");
+    const head = document.createElement("tr");
+    rows[0].forEach((c, i) => { const th = document.createElement("th"); th.scope = "col"; th.textContent = i === 0 ? "" : c; head.appendChild(th); });
+    const thead = document.createElement("thead"); thead.appendChild(head); table.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    rows.slice(1).forEach((r) => {
+      const tr = document.createElement("tr");
+      r.forEach((c, i) => { const td = document.createElement(i === 0 ? "th" : "td"); if (i === 0) td.scope = "row"; td.textContent = c; tr.appendChild(td); });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    box.appendChild(table);
+    messages.appendChild(box);
+    scrollToBottom();
+    return true;
+  }
+
+  // Replies to project requests appear progressively instead of all at once.
+  function revealProgressively(row, text) {
+    const bubble = row && row.querySelector(".tyler-ai-message");
+    if (!bubble || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const parts = text.split(/(\s+)/);
+    const steps = Math.min(parts.length, 42);
+    const per = Math.ceil(parts.length / steps);
+    let i = 0;
+    const tick = () => {
+      i = Math.min(parts.length, i + per);
+      bubble.innerHTML = formatMessageHtml(parts.slice(0, i).join(""));
+      scrollToBottom();
+      if (i < parts.length) window.setTimeout(tick, 32);
+    };
+    bubble.innerHTML = "";
+    tick();
+  }
+
+  // Exposed so the submit handler can hand each finished reply over.
+  function afterProjectReply(mode) {
+    if (activeProjects.length) showProjectChips();
+  }
+
+  scanProjects();
+  let scanTimer = null;
+  new MutationObserver(() => {
+    window.clearTimeout(scanTimer);
+    scanTimer = window.setTimeout(scanProjects, 250);
+  }).observe(document.body, { childList: true, subtree: true });
+
   // Makes debugging easier in the browser console.
   window.TylerAI = {
     open: openChat,
     close: closeChat,
+    summarize: summarizeProject,
     apiUrl: CONFIG.apiUrl,
     hasConversationStarted: () => conversationStarted
   };
